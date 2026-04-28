@@ -85,6 +85,41 @@ def get_detection_image(
     return FileResponse(detection.image_path, media_type="image/jpeg")
 
 
+@router.get("/{detection_id}/annotated")
+def get_annotated_image(
+    detection_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Serve the ML-annotated image with colored overlays and labels."""
+    from app.models.detection import Detection
+    from fastapi import HTTPException
+    from pathlib import Path
+
+    detection = db.query(Detection).filter(Detection.id == detection_id).first()
+    if not detection:
+        raise HTTPException(status_code=404, detail="Detection not found")
+
+    # Try annotated path from raw_result
+    annotated_path = None
+    if detection.raw_result:
+        annotated_path = detection.raw_result.get("annotated_image_path")
+
+    # Fallback: derive from original image path
+    if not annotated_path or not os.path.exists(annotated_path):
+        if detection.image_path:
+            p = Path(detection.image_path)
+            annotated_path = str(p.parent / f"{p.stem}_annotated{p.suffix}")
+
+    if annotated_path and os.path.exists(annotated_path):
+        return FileResponse(annotated_path, media_type="image/jpeg")
+
+    # Final fallback: serve original
+    if detection.image_path and os.path.exists(detection.image_path):
+        return FileResponse(detection.image_path, media_type="image/jpeg")
+
+    raise HTTPException(status_code=404, detail="Image not found")
+
+
 @router.delete("/{detection_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_detection(
     detection_id: UUID,

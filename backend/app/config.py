@@ -10,6 +10,12 @@ class Settings(BaseSettings):
     upload_dir: str = "./uploads"
     ml_stub_enabled: bool = True
 
+    # ML model paths
+    yolo_weights_path: str = "./models/weights/yolo_pothole_seg.pt"
+    depth_weights_path: str = "./models/weights/depth_anything_v2_vits.pth"
+    depth_repo_path: str = "./models/Depth-Anything-V2"
+    depth_encoder: str = "vits"  # vits, vitb, or vitl
+
     class Config:
         env_file = ".env"
 

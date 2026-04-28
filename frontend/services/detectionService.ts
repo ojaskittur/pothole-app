@@ -3,11 +3,39 @@ import api from "./api";
 export interface Pothole {
   id: number;
   bbox: number[];
+  conf: number;
+  // Depth
   depth_m: number;
+  mean_depth_m: number;
+  max_depth_m: number;
+  mean_depth_mm: number;
+  max_depth_mm: number;
+  // Volume
   volume_m3: number;
+  volume_litres: number;
+  volume_cm3: number;
+  // Area
+  area_m2: number;
+  area_cm2: number;
+  // Severity
   severity: string;
+  severity_raw: string;
   severity_score: number;
+  // Cost
   cost_estimate_inr: number;
+  grand_total_inr: number;
+  grand_total_usd: number;
+  // BoQ breakdown
+  layers: { layer: string; qty_kg: number; rate_kg: number; cost_inr: number }[];
+  equipment: { item: string; cost: number }[];
+  labour: { item: string; cost: number }[];
+  mat_total_inr: number;
+  eq_total_inr: number;
+  lab_total_inr: number;
+  mobilisation_inr: number;
+  overhead_inr: number;
+  gst_inr: number;
+  // Legacy
   pdv: number;
 }
 
@@ -18,7 +46,12 @@ export interface Detection {
   severity_summary: string;
   total_cost_estimate: number;
   image_url: string;
-  result: { potholes: Pothole[]; total_volume_m3: number } | null;
+  result: {
+    potholes: Pothole[];
+    total_volume_m3: number;
+    processing_time_ms?: number;
+    stub?: boolean;
+  } | null;
   location_lat: number | null;
   location_lng: number | null;
   created_at: string;
@@ -43,6 +76,12 @@ export interface Report {
       severity_breakdown: Record<string, number>;
       total_volume_m3: number;
       total_cost_estimate_inr: number;
+      cost_breakdown?: {
+        materials_inr: number;
+        equipment_inr: number;
+        labour_inr: number;
+        grand_total_inr: number;
+      };
     };
     potholes: Pothole[];
     recommendations: string[];
@@ -86,6 +125,7 @@ export const detectionService = {
 
     const response = await api.post("/detections/upload", formData, {
       headers: { "Content-Type": "multipart/form-data" },
+      timeout: 120000, // 2 min timeout for ML inference
     });
     return response.data;
   },

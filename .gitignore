@@ -24,6 +24,8 @@ pothole_env/
 # App Specific
 backend/.env
 backend/uploads/
+backend/models/weights/
+backend/models/Depth-Anything-V2/
 
 # Node / Frontend (frontend/.gitignore covers most, but good failsafes)
 node_modules/

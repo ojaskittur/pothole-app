@@ -7,6 +7,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Modal,
+  Image,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
@@ -28,6 +29,8 @@ export default function DetectionResultScreen() {
   const [report, setReport] = useState<Report | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  const [expandedBoq, setExpandedBoq] = useState<number | null>(null);
+  const [showAnnotated, setShowAnnotated] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -71,21 +74,60 @@ export default function DetectionResultScreen() {
   }
 
   const potholes = detection.result?.potholes || [];
+  const isRealML = detection.result?.stub === false;
 
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
+        {/* Image Toggle */}
+        {isRealML && potholes.length > 0 && (
+          <View style={styles.imageToggle}>
+            <TouchableOpacity
+              style={[styles.toggleBtn, !showAnnotated && styles.toggleBtnActive]}
+              onPress={() => setShowAnnotated(false)}
+            >
+              <Ionicons name="image-outline" size={14} color={!showAnnotated ? "#fff" : colors.textSecondary} />
+              <Text style={[styles.toggleText, !showAnnotated && styles.toggleTextActive]}>Original</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.toggleBtn, showAnnotated && styles.toggleBtnActive]}
+              onPress={() => setShowAnnotated(true)}
+            >
+              <Ionicons name="analytics-outline" size={14} color={showAnnotated ? "#fff" : colors.textSecondary} />
+              <Text style={[styles.toggleText, showAnnotated && styles.toggleTextActive]}>ML Analysis</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Image + Overlay */}
-        <DetectionOverlay
-          imageUri={
-            detection.image_url?.startsWith("http")
-              ? detection.image_url
-              : `${api.defaults.baseURL}${detection.image_url}`
-          }
-          potholes={potholes}
-          imageWidth={500}
-          imageHeight={375}
-        />
+        {showAnnotated && isRealML ? (
+          <Image
+            source={{ uri: `${api.defaults.baseURL}/detections/${detection.id}/annotated` }}
+            style={styles.annotatedImage}
+            resizeMode="contain"
+          />
+        ) : isRealML ? (
+          <Image
+            source={{
+              uri: detection.image_url?.startsWith("http")
+                ? detection.image_url
+                : `${api.defaults.baseURL}${detection.image_url}`
+            }}
+            style={styles.annotatedImage}
+            resizeMode="contain"
+          />
+        ) : (
+          <DetectionOverlay
+            imageUri={
+              detection.image_url?.startsWith("http")
+                ? detection.image_url
+                : `${api.defaults.baseURL}${detection.image_url}`
+            }
+            potholes={potholes}
+            imageWidth={500}
+            imageHeight={375}
+          />
+        )}
 
         {/* Summary Card */}
         <View style={styles.summaryCard}>
@@ -107,7 +149,11 @@ export default function DetectionResultScreen() {
           <View style={styles.summaryRow}>
             <SummaryItem
               icon="cube-outline"
-              value={`${detection.result?.total_volume_m3?.toFixed(4) || "—"} m³`}
+              value={
+                isRealML
+                  ? `${((detection.result?.total_volume_m3 || 0) * 1000).toFixed(2)} L`
+                  : `${detection.result?.total_volume_m3?.toFixed(4) || "—"} m³`
+              }
               label="Total Volume"
             />
             <SummaryItem
@@ -117,6 +163,18 @@ export default function DetectionResultScreen() {
               accent
             />
           </View>
+          {detection.result?.processing_time_ms && (
+            <>
+              <View style={styles.summaryDivider} />
+              <View style={styles.processingRow}>
+                <Ionicons name="timer-outline" size={13} color={colors.textMuted} />
+                <Text style={styles.processingText}>
+                  Processed in {(detection.result.processing_time_ms / 1000).toFixed(1)}s
+                  {isRealML ? " • AI Analysis" : " • Mock Data"}
+                </Text>
+              </View>
+            </>
+          )}
         </View>
 
         {/* Per-Pothole List */}
@@ -130,15 +188,126 @@ export default function DetectionResultScreen() {
               <View style={styles.potholeIdWrap}>
                 <Ionicons name="location" size={14} color={colors.accent} />
                 <Text style={styles.potholeId}>Pothole #{p.id}</Text>
+                {p.conf != null && (
+                  <View style={styles.confBadge}>
+                    <Text style={styles.confText}>{(p.conf * 100).toFixed(0)}%</Text>
+                  </View>
+                )}
               </View>
               <SeverityBadge severity={p.severity as any} size="small" />
             </View>
+
             <View style={styles.potholeGrid}>
-              <DetailItem icon="resize-outline" label="Depth" value={`${(p.depth_m * 100).toFixed(1)} cm`} />
-              <DetailItem icon="cube-outline" label="Volume" value={`${p.volume_m3} m³`} />
-              <DetailItem icon="analytics-outline" label="PDV" value={p.pdv.toString()} />
-              <DetailItem icon="cash-outline" label="Cost" value={`₹${p.cost_estimate_inr.toLocaleString("en-IN")}`} />
+              <DetailItem
+                icon="resize-outline"
+                label="Depth"
+                value={
+                  p.mean_depth_mm != null
+                    ? `${p.mean_depth_mm.toFixed(1)} mm`
+                    : `${(p.depth_m * 100).toFixed(1)} cm`
+                }
+              />
+              <DetailItem
+                icon="arrow-down-outline"
+                label="Max Depth"
+                value={
+                  p.max_depth_mm != null
+                    ? `${p.max_depth_mm.toFixed(1)} mm`
+                    : "—"
+                }
+              />
+              <DetailItem
+                icon="cube-outline"
+                label="Volume"
+                value={
+                  p.volume_litres != null
+                    ? `${p.volume_litres.toFixed(3)} L`
+                    : `${p.volume_m3} m³`
+                }
+              />
+              <DetailItem
+                icon="scan-outline"
+                label="Area"
+                value={
+                  p.area_cm2 != null
+                    ? `${p.area_cm2.toFixed(1)} cm²`
+                    : "—"
+                }
+              />
+              <DetailItem
+                icon="cash-outline"
+                label="Total Cost"
+                value={`₹${(p.grand_total_inr || p.cost_estimate_inr || 0).toLocaleString("en-IN")}`}
+              />
+              {p.grand_total_usd != null && (
+                <DetailItem
+                  icon="logo-usd"
+                  label="USD"
+                  value={`$${p.grand_total_usd.toFixed(2)}`}
+                />
+              )}
             </View>
+
+            {/* BoQ Expand Toggle */}
+            {p.layers && p.layers.length > 0 && (
+              <TouchableOpacity
+                style={styles.boqToggle}
+                onPress={() => setExpandedBoq(expandedBoq === p.id ? null : p.id)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="list-outline" size={14} color={colors.accent} />
+                <Text style={styles.boqToggleText}>
+                  {expandedBoq === p.id ? "Hide" : "View"} Cost Breakdown
+                </Text>
+                <Ionicons
+                  name={expandedBoq === p.id ? "chevron-up" : "chevron-down"}
+                  size={14}
+                  color={colors.accent}
+                />
+              </TouchableOpacity>
+            )}
+
+            {expandedBoq === p.id && p.layers && (
+              <View style={styles.boqSection}>
+                <Text style={styles.boqTitle}>Materials</Text>
+                {p.layers.map((l, i) => (
+                  <View key={i} style={styles.boqRow}>
+                    <Text style={styles.boqLabel} numberOfLines={1}>{l.layer}</Text>
+                    <Text style={styles.boqValue}>₹{l.cost_inr?.toLocaleString("en-IN")}</Text>
+                  </View>
+                ))}
+                <View style={styles.boqDivider} />
+                <View style={styles.boqRow}>
+                  <Text style={styles.boqLabel}>Materials Subtotal</Text>
+                  <Text style={styles.boqValue}>₹{p.mat_total_inr?.toLocaleString("en-IN")}</Text>
+                </View>
+                <View style={styles.boqRow}>
+                  <Text style={styles.boqLabel}>Equipment</Text>
+                  <Text style={styles.boqValue}>₹{p.eq_total_inr?.toLocaleString("en-IN")}</Text>
+                </View>
+                <View style={styles.boqRow}>
+                  <Text style={styles.boqLabel}>Labour</Text>
+                  <Text style={styles.boqValue}>₹{p.lab_total_inr?.toLocaleString("en-IN")}</Text>
+                </View>
+                <View style={styles.boqRow}>
+                  <Text style={styles.boqLabel}>Mobilisation</Text>
+                  <Text style={styles.boqValue}>₹{p.mobilisation_inr?.toLocaleString("en-IN")}</Text>
+                </View>
+                <View style={styles.boqRow}>
+                  <Text style={styles.boqLabel}>Overhead (18%)</Text>
+                  <Text style={styles.boqValue}>₹{p.overhead_inr?.toLocaleString("en-IN")}</Text>
+                </View>
+                <View style={styles.boqRow}>
+                  <Text style={styles.boqLabel}>GST (18%)</Text>
+                  <Text style={styles.boqValue}>₹{p.gst_inr?.toLocaleString("en-IN")}</Text>
+                </View>
+                <View style={styles.boqDivider} />
+                <View style={styles.boqRow}>
+                  <Text style={[styles.boqLabel, styles.boqGrand]}>Grand Total</Text>
+                  <Text style={[styles.boqValue, styles.boqGrand]}>₹{p.grand_total_inr?.toLocaleString("en-IN")}</Text>
+                </View>
+              </View>
+            )}
           </View>
         ))}
 
@@ -233,6 +402,41 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.textSecondary,
   },
+  imageToggle: {
+    flexDirection: "row",
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: 3,
+    marginBottom: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  toggleBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 8,
+    borderRadius: radius.sm,
+    gap: 4,
+  },
+  toggleBtnActive: {
+    backgroundColor: colors.accent,
+  },
+  toggleText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.textSecondary,
+  },
+  toggleTextActive: {
+    color: "#fff",
+  },
+  annotatedImage: {
+    width: "100%",
+    height: 300,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+  },
   summaryCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -264,6 +468,17 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textMuted,
     fontWeight: "500",
+  },
+  processingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingTop: spacing.sm,
+  },
+  processingText: {
+    fontSize: 11,
+    color: colors.textMuted,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -302,6 +517,18 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.textPrimary,
   },
+  confBadge: {
+    backgroundColor: colors.accentSoft,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+    marginLeft: 4,
+  },
+  confText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: colors.accent,
+  },
   potholeGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -326,6 +553,61 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginLeft: 17,
   },
+  // BoQ expandable
+  boqToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.xs,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    marginTop: spacing.sm,
+  },
+  boqToggleText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.accent,
+  },
+  boqSection: {
+    marginTop: spacing.sm,
+    backgroundColor: colors.surfaceLight,
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+  },
+  boqTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.textSecondary,
+    marginBottom: spacing.xs,
+    letterSpacing: 0.3,
+  },
+  boqRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingVertical: 3,
+  },
+  boqLabel: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  boqValue: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.textPrimary,
+  },
+  boqDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: spacing.xs,
+  },
+  boqGrand: {
+    fontWeight: "800",
+    color: colors.accent,
+    fontSize: 13,
+  },
+  // Buttons
   reportBtn: {
     backgroundColor: colors.accent,
     borderRadius: radius.md,

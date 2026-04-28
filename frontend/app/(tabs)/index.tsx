@@ -11,6 +11,7 @@ import {
 import { useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Location from "expo-location";
+import * as ImagePicker from "expo-image-picker";
 import { colors, spacing, radius } from "../../constants/theme";
 import { detectionService } from "../../services/detectionService";
 import { useDetectionStore } from "../../store/detectionStore";
@@ -74,6 +75,18 @@ export default function HomeScreen() {
     }
   };
 
+  const handleGalleryPick = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      quality: 0.9,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      handleCapture(result.assets[0].uri);
+    }
+  };
+
   if (showCamera) {
     return (
       <CameraCapture
@@ -114,14 +127,25 @@ export default function HomeScreen() {
           <FeatureItem icon="cash-outline" text="Cost estimation" />
         </View>
 
-        <TouchableOpacity
-          style={styles.scanButton}
-          onPress={() => setShowCamera(true)}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="scan" size={22} color="#fff" />
-          <Text style={styles.scanText}>Start Scanning</Text>
-        </TouchableOpacity>
+        <View style={styles.buttonGroup}>
+          <TouchableOpacity
+            style={styles.scanButton}
+            onPress={() => setShowCamera(true)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="scan" size={22} color="#fff" />
+            <Text style={styles.scanText}>Start Scanning</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.galleryButton}
+            onPress={handleGalleryPick}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="images-outline" size={20} color={colors.accent} />
+            <Text style={styles.galleryText}>Upload from Gallery</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -197,6 +221,10 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontWeight: "500",
   },
+  buttonGroup: {
+    alignItems: "center",
+    gap: spacing.md,
+  },
   scanButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -215,6 +243,22 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 16,
     fontWeight: "700",
+  },
+  galleryButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.surfaceLight,
+    paddingHorizontal: 28,
+    paddingVertical: 14,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    gap: spacing.sm,
+  },
+  galleryText: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: "600",
   },
   overlay: {
     flex: 1,

@@ -51,4 +51,5 @@ def _mock_process(image_path: str) -> dict:
 
 
 def _real_process(image_path: str) -> dict:
-    raise NotImplementedError("Real ML not yet wired")
+    from app.services.ml_service import analyse_image
+    return analyse_image(image_path)
